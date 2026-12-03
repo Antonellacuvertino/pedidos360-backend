@@ -65,6 +65,7 @@ class WebpayCheckoutService {
 
     Inicio start(WebpayController.Solicitud request, Jwt jwt, String origin) {
         checkEnabled();
+        String owner = PedidoIdentity.owner(jwt);
         var basket = quote(request, jwt.getTokenValue());
         var total = basket.lineas().stream().map(line -> line.precioUnitario().multiply(BigDecimal.valueOf(line.cantidad())))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -75,7 +76,7 @@ class WebpayCheckoutService {
         String order = "P360" + id.toString().replace("-", "").substring(0, 20);
         var created = webpay.create(order, id.toString(), total.intValueExact(), returnUrl);
         var selectedOrigin = origin != null && origins.contains(origin) && origin.startsWith("https://") ? origin : frontendUrl;
-        repository.save(new WebpayCheckout(id, owner(jwt), digest(created.token()), order, total.intValueExact(),
+        repository.save(new WebpayCheckout(id, owner, digest(created.token()), order, total.intValueExact(),
                 selectedOrigin, json(basket)));
         return new Inicio(id, created.url(), created.token());
     }
@@ -105,7 +106,7 @@ class WebpayCheckoutService {
 
     Estado status(UUID id, Jwt jwt) {
         checkEnabled();
-        var checkout = repository.findByIdAndOwner(id, owner(jwt))
+        var checkout = repository.findByIdAndOwner(id, PedidoIdentity.owner(jwt))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         var receipt = checkout.receiptJson == null ? null : read(checkout.receiptJson, Recibo.class);
         return new Estado(checkout.status, checkout.buyOrder, checkout.amount, receipt);
@@ -124,7 +125,7 @@ class WebpayCheckoutService {
             var lines = basket.lineas().stream().map(line -> {
                 var accepted = publisher.publicar(new NuevoPedidoRequest(basket.clienteId(), line.productoId(),
                         line.cantidad(), line.precioUnitario().multiply(BigDecimal.valueOf(line.cantidad())),
-                        EstadoPedido.RECIBIDO, basket.email()));
+                        EstadoPedido.RECIBIDO, basket.email()), checkout.owner);
                 return new LineaRecibo(line.productoId(), line.producto(), line.cantidad(), line.precioUnitario(),
                         accepted.eventoId());
             }).toList();
@@ -180,11 +181,6 @@ class WebpayCheckoutService {
     }
 
     private static String redirect(String origin, String ref) { return origin + "/app/carrito?webpay=" + ref; }
-
-    private static String owner(Jwt jwt) {
-        var oid = jwt.getClaimAsString("oid");
-        return jwt.getIssuer() + ":" + (oid == null ? jwt.getSubject() : oid);
-    }
 
     private static String digest(String token) {
         try {

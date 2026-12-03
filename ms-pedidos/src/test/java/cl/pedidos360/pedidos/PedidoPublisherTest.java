@@ -12,6 +12,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessagePostProcessor;
+import org.springframework.amqp.core.MessageProperties;
+import org.mockito.ArgumentCaptor;
 
 import cl.pedidos360.messaging.OrderEvent;
 import cl.pedidos360.messaging.RabbitNames;
@@ -27,13 +31,16 @@ class PedidoPublisherTest {
         NuevoPedidoRequest request = new NuevoPedidoRequest(
                 1L, 2L, 3, BigDecimal.valueOf(45000), EstadoPedido.RECIBIDO, "cliente@ejemplo.cl");
 
-        PedidoAceptado response = publisher.publicar(request);
+        PedidoAceptado response = publisher.publicar(request, "cuenta-a");
 
         assertThat(response.eventoId()).isNotNull();
         assertThat(response.estado()).isEqualTo("ACEPTADO");
+        var header = ArgumentCaptor.forClass(MessagePostProcessor.class);
         verify(rabbitTemplate).convertAndSend(
                 eq(RabbitNames.ORDERS_EXCHANGE),
                 eq(RabbitNames.ORDER_CREATED_KEY),
-                any(OrderEvent.class));
+                any(OrderEvent.class), header.capture());
+        var message = header.getValue().postProcessMessage(new Message(new byte[0], new MessageProperties()));
+        assertThat(message.getMessageProperties().getHeaders()).containsEntry(PedidoPublisher.CUENTA_HEADER, "cuenta-a");
     }
 }

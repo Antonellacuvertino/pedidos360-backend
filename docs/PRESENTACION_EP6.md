@@ -63,4 +63,11 @@ La carpeta **Administración Kafka** solo modifica un tópico de prueba. Con `Pe
 
 Agrega un producto, abre el carrito y elige **Webpay de prueba**. Usa solo una [tarjeta de prueba oficial de Transbank](https://github.com/TransbankDevelopers/transbank-developers-docs/blob/master/documentacion/como_empezar/README.md#tarjetas-de-prueba) en su formulario. Vuelve a la tienda y muestra el comprobante. Para la prueba de bloqueo, vuelve a **Pago simulado**: Pedidos360 no recibe el número de tarjeta de Webpay.
 
+## Historial y ZooKeeper
+
+- Después de una compra, abre **Mi cuenta → Mis pedidos**. RabbitMQ procesa el pedido en segundo plano: si todavía no aparece, actualiza el historial unos segundos después. En Postman, `GET /api/v1/pedidos/mios` responde `200` con los registros de esa cuenta y `401` sin JWT. Al cambiar a otra cuenta no deben aparecer las compras de la primera. Las compras simuladas anteriores sin identidad registrada no se atribuyen por coincidencia de cliente.
+- Para encontrar el token y mostrar los claims abre **Acceso y pruebas de API** dentro de **Mi cuenta**.
+- En AWS abre **EC2 → Instancias → p360-ep6-streaming → Conectar → Session Manager**. Desde `/opt/pedidos360/backend`, ejecuta `sudo docker compose -p pedidos360-ep6 --env-file deploy/.env.node -f deploy/compose.kafka.yml ps` y muestra los tres `zookeeper-*` junto a los tres brokers de Kafka. Después usa **Kafka UI → Brokers / Topics** para mostrar las particiones, réplicas y mensajes.
+- Qué decir: «ZooKeeper coordina los metadatos y la elección del controlador en el modo Kafka que usamos. Los brokers de Kafka guardan los eventos de pago y navegación, no ZooKeeper. ZooKeeper no es WebSockets; nuestro dashboard consulta por HTTP».
+
 Si te atrasas al presionar **Pagar pedido**, vuelve a empezar después de diez segundos. Si la tarjeta ya se bloqueó, espera la hora de la alerta o usa otra terminación par para ensayar. No pruebes el bloqueo con `01` antes de mostrar la compra aprobada.

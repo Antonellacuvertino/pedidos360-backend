@@ -1,5 +1,6 @@
 package cl.pedidos360.pedidos;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import jakarta.persistence.LockModeType;
@@ -14,4 +15,5 @@ interface WebpayCheckoutRepository extends JpaRepository<WebpayCheckout, UUID> {
     Optional<WebpayCheckout> findByIdAndStatus(UUID id, String status);
 
     Optional<WebpayCheckout> findByIdAndOwner(UUID id, String owner);
+    List<WebpayCheckout> findTop30ByOwnerAndStatusOrderByCreatedAtDesc(String owner, String status);
 }

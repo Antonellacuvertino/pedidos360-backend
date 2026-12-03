@@ -14,7 +14,7 @@ public class PedidoEventService {
     }
 
     @Transactional
-    public void guardarSiEsNuevo(OrderEvent event) {
+    public void guardarSiEsNuevo(OrderEvent event, String owner) {
         if (repository.existsByEventoId(event.eventId())) {
             return;
         }
@@ -28,6 +28,6 @@ public class PedidoEventService {
                 event.productoId(),
                 event.cantidad(),
                 event.total(),
-                estado));
+                estado, owner));
     }
 }

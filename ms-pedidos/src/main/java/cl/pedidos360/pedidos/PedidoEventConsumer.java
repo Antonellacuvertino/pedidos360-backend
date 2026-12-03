@@ -27,7 +27,7 @@ public class PedidoEventConsumer {
     public void procesar(OrderEvent event, Message message, Channel channel) throws IOException {
         long deliveryTag = message.getMessageProperties().getDeliveryTag();
         try {
-            service.guardarSiEsNuevo(event);
+            service.guardarSiEsNuevo(event, message.getMessageProperties().getHeader(PedidoPublisher.CUENTA_HEADER));
             channel.basicAck(deliveryTag, false);
             log.info("Pedido procesado. eventId={}", event.eventId());
         } catch (Exception exception) {

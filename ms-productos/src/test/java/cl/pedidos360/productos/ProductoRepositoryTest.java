@@ -20,4 +20,14 @@ class ProductoRepositoryTest {
         assertThat(producto.getId()).isNotNull();
         assertThat(repository.findAll()).hasSize(1);
     }
+
+    @Test
+    void completaElCatalogoSinDuplicarNiCambiarStock() throws Exception {
+        var original = repository.save(new Producto("Mouse Logitech MX", "Perifericos", BigDecimal.TEN, 2));
+        var seed = new ProductoDataLoader().cargarProductos(repository);
+        seed.run();
+        seed.run();
+        assertThat(repository.count()).isEqualTo(9);
+        assertThat(repository.findById(original.getId()).orElseThrow().getStock()).isEqualTo(2);
+    }
 }

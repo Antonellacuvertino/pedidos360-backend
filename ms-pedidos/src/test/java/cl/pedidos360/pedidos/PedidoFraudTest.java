@@ -15,8 +15,7 @@ class PedidoFraudTest {
     void checkoutBlockReturnsRetryTimeWithoutPublishingAnOrder() {
         var guard = mock(FraudGuard.class);
         var publisher = mock(PedidoPublisher.class);
-        var jwt = mock(Jwt.class);
-        when(jwt.getTokenValue()).thenReturn("test-token");
+        var jwt = jwt();
         var deadline = java.time.Instant.now().plusSeconds(45);
         doThrow(new FraudGuard.PaymentBlockedException(deadline)).when(guard)
                 .verificar("test-token", java.math.BigDecimal.TEN, DEMO_CARD);
@@ -34,8 +33,7 @@ class PedidoFraudTest {
     void blockedUserCannotPublishOrder() {
         FraudGuard guard = mock(FraudGuard.class);
         PedidoPublisher publisher = mock(PedidoPublisher.class);
-        Jwt jwt = mock(Jwt.class);
-        when(jwt.getTokenValue()).thenReturn("test-token");
+        Jwt jwt = jwt();
         doThrow(new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS)).when(guard)
                 .verificar("test-token", java.math.BigDecimal.TEN, DEMO_CARD);
         PedidoController controller = new PedidoController(mock(PedidoRepository.class), publisher, guard);
@@ -48,21 +46,19 @@ class PedidoFraudTest {
     void cartWithThreeProductsCountsAsOneAttempt() {
         FraudGuard guard = mock(FraudGuard.class);
         PedidoPublisher publisher = mock(PedidoPublisher.class);
-        Jwt jwt = mock(Jwt.class);
-        when(jwt.getTokenValue()).thenReturn("test-token");
+        Jwt jwt = jwt();
         PedidoController controller = new PedidoController(mock(PedidoRepository.class), publisher, guard);
         NuevoPedidoRequest item = new NuevoPedidoRequest(1L, 1L, 1, java.math.BigDecimal.TEN, null, null);
         controller.crearLote(new PedidoController.Compra(java.util.List.of(item, item, item), DEMO_CARD), jwt);
         verify(guard).verificar("test-token", java.math.BigDecimal.valueOf(30), DEMO_CARD);
-        verify(publisher, times(3)).publicar(item);
+        verify(publisher, times(3)).publicar(item, "https://tenant.example:cuenta-oid");
     }
 
     @Test
     void declinedPaymentCountsWithoutPublishingAnOrder() {
         FraudGuard guard = mock(FraudGuard.class);
         PedidoPublisher publisher = mock(PedidoPublisher.class);
-        Jwt jwt = mock(Jwt.class);
-        when(jwt.getTokenValue()).thenReturn("test-token");
+        Jwt jwt = jwt();
         var controller = new PedidoController(mock(PedidoRepository.class), publisher, guard);
         var item = new NuevoPedidoRequest(1L, 1L, 1, java.math.BigDecimal.TEN, null, null);
         var request = new PedidoController.Compra(java.util.List.of(item), DEMO_CARD);
@@ -72,5 +68,10 @@ class PedidoFraudTest {
                 () -> controller.crearLote(request, jwt)).getStatusCode());
         verify(guard).verificar("test-token", java.math.BigDecimal.TEN, DEMO_CARD);
         verifyNoInteractions(publisher);
+    }
+
+    private Jwt jwt() {
+        return Jwt.withTokenValue("test-token").header("alg", "RS256").issuer("https://tenant.example")
+                .subject("cuenta-sub").claim("oid", "cuenta-oid").build();
     }
 }

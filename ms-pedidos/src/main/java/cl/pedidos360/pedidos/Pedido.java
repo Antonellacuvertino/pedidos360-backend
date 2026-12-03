@@ -24,6 +24,8 @@ public class Pedido {
     @Column(unique = true)
     private UUID eventoId;
 
+    private String cuentaOwner;
+
     @NotNull
     private Long clienteId;
 
@@ -49,7 +51,12 @@ public class Pedido {
     }
 
     public Pedido(UUID eventoId, Long clienteId, Long productoId, int cantidad, BigDecimal total, EstadoPedido estado) {
+        this(eventoId, clienteId, productoId, cantidad, total, estado, null);
+    }
+
+    Pedido(UUID eventoId, Long clienteId, Long productoId, int cantidad, BigDecimal total, EstadoPedido estado, String cuentaOwner) {
         this.eventoId = eventoId;
+        this.cuentaOwner = cuentaOwner;
         this.clienteId = clienteId;
         this.productoId = productoId;
         this.cantidad = cantidad;

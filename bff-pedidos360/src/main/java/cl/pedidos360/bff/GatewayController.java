@@ -78,8 +78,16 @@ public class GatewayController {
     }
 
     @GetMapping("/pedidos")
+    @PreAuthorize("hasRole('Pedidos.Admin')")
     public List<PedidoDto> pedidos(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         return getList(serviceUrls.pedidosUrl() + "/pedidos", authorization, PedidoDto[].class);
+    }
+
+    @GetMapping("/pedidos/mios")
+    @PreAuthorize("hasAuthority('SCOPE_pedidos.read')")
+    public ResponseEntity<List<PedidoDto>> misPedidos(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
+        return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(getList(serviceUrls.pedidosUrl() + "/pedidos/mios", authorization, PedidoDto[].class));
     }
 
     @PostMapping("/pedidos")

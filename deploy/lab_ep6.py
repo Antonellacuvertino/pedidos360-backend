@@ -441,6 +441,7 @@ def gateway(session, state):
         ("GET", "/api/v1/clientes", "/clientes", "pedidos.read"),
         ("POST", "/api/v1/clientes", "/clientes", "pedidos.write"),
         ("GET", "/api/v1/pedidos", "/pedidos", "pedidos.read"),
+        ("GET", "/api/v1/pedidos/mios", "/pedidos/mios", "pedidos.read"),
         ("POST", "/api/v1/pedidos", "/pedidos", "pedidos.write"),
         ("POST", "/api/v1/pedidos/lote", "/pedidos/lote", "pedidos.write"),
         ("POST", "/api/v1/pedidos/webpay", "/pedidos/webpay", "pedidos.write"),

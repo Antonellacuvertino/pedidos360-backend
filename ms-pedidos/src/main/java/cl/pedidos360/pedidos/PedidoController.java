@@ -34,6 +34,7 @@ public class PedidoController {
     }
 
     @GetMapping
+    @PreAuthorize("hasRole('Pedidos.Admin')")
     public List<Pedido> listar() {
         return repository.findAll();
     }
@@ -42,8 +43,9 @@ public class PedidoController {
     @PreAuthorize("hasAuthority('SCOPE_pedidos.write') or hasAnyRole('Pedidos.Admin','Pedidos.Operador')")
     public ResponseEntity<PedidoAceptado> crear(@Valid @RequestBody NuevoPedidoRequest request,
             @AuthenticationPrincipal Jwt jwt) {
+        String owner = PedidoIdentity.owner(jwt);
         fraudGuard.verificar(jwt.getTokenValue(), request.total(), request.tarjetaPrueba());
-        PedidoAceptado respuesta = publisher.publicar(request);
+        PedidoAceptado respuesta = publisher.publicar(request, owner);
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(respuesta);
     }
 
@@ -51,11 +53,12 @@ public class PedidoController {
     @PreAuthorize("hasAuthority('SCOPE_pedidos.write') or hasAnyRole('Pedidos.Admin','Pedidos.Operador')")
     public ResponseEntity<List<PedidoAceptado>> crearLote(@Valid @RequestBody Compra request,
             @AuthenticationPrincipal Jwt jwt) {
+        String owner = PedidoIdentity.owner(jwt);
         var total = request.items().stream().map(NuevoPedidoRequest::total)
                 .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
         fraudGuard.verificar(jwt.getTokenValue(), total, request.tarjetaPrueba());
         return ResponseEntity.status(HttpStatus.ACCEPTED)
-                .body(request.items().stream().map(publisher::publicar).toList());
+                .body(request.items().stream().map(item -> publisher.publicar(item, owner)).toList());
     }
 
     public record Compra(@jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 50)
