@@ -97,7 +97,14 @@
           }
         },
         {
-          "name": "09 Pedidos recibidos",
+          "name": "09 Mis pedidos",
+          "request": {
+            "method": "GET",
+            "url": "{{api_gateway_url}}/api/v1/pedidos/mios"
+          }
+        },
+        {
+          "name": "10 Pedidos globales (admin)",
           "request": {
             "method": "GET",
             "url": "{{api_gateway_url}}/api/v1/pedidos"

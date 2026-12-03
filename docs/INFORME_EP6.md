@@ -1,6 +1,6 @@
 # Informe EP6 · Pedidos360
 
-**Desarrollo Cloud Native** · Noviembre de 2026
+**Desarrollo Cloud Native** · Diciembre de 2026
 
 ## 1. Objetivo
 
@@ -9,20 +9,14 @@ En esta entrega agregamos dos cosas al flujo de una tienda que ya registraba ped
 ## 2. Arquitectura y despliegue
 
 ```text
-Usuario --> Angular/Caddy en EC2 <-- inicio de sesión --> Microsoft Entra
-               |
-               | HTTPS + access token
-               v
-         API Gateway (HTTP API)
-               |
-         VPC Link --> ALB interno
-               |-- EC2 core: Productos, Clientes, Pedidos,
-               |             Notificaciones y Auditoría
-               |-- EC2 support: BFF, Pagos, Analítica,
-                                Rabbit Admin y Kafka Admin
-               |
-               |-- EC2 infra: PostgreSQL y dos nodos RabbitMQ
-               '-- EC2 streaming: tres ZooKeeper, tres brokers y Kafka UI
+Navegador -> Gateway del frontend -> Caddy / Angular en EC2
+Angular <-> Microsoft Entra (inicio de sesion y access token)
+Angular -> Gateway del backend -> VPC Link -> ALB interno
+                                                |-> EC2 core: tienda
+                                                '-> EC2 support: BFF, pagos y analitica
+
+Servicios Java -> EC2 infra: PostgreSQL y RabbitMQ
+Servicios Java -> EC2 streaming: Kafka, ZooKeeper y Kafka UI
 ```
 
 El backend está en Java 21 y Spring Boot; el frontend usa Angular y MSAL. El laboratorio usa cinco instancias en `us-east-1`. Cada servicio Java corre en su propio contenedor, aunque varios comparten EC2. Igual ocurre con los brokers: las réplicas cubren fallos de un broker, pero no la caída de la EC2 que aloja todo Kafka. No presentamos esa topología como alta disponibilidad entre máquinas.
@@ -36,10 +30,16 @@ Usamos dos HTTP API en AWS. [Pedidos360-EP6-Frontend](https://tth2b9rzhi.execute
 | Pagos | Simula el pago, controla la frecuencia por tarjeta y publica el resultado en Kafka. |
 | Analítica | Consume los dos tópicos de negocio y entrega métricas y recomendaciones. |
 | Notificaciones y Auditoría | Consumen eventos de pedidos. Auditoría es el microservicio libre. |
-| BFF | Construye el resumen del dashboard y ofrece las rutas de prueba de la API. |
+| BFF | Ofrece las rutas de prueba de la API y el resumen global para administradores. El dashboard personal no usa ese resumen global. |
 | Rabbit Admin y Kafka Admin | Separan la administración de colas y tópicos de las operaciones de venta. |
 
-## 3. Compra y control de fraude
+## 3. Compra e historial
+
+El carrito ofrece dos medios. **Pago simulado** valida una tarjeta ficticia en `ms-pagos`. **Webpay de prueba** envía al formulario de Transbank; `ms-pedidos` verifica la orden, el monto, la sesión y el resultado antes de publicar el pedido. En ambos casos, el comprobante es de una operación de prueba, no una boleta fiscal.
+
+**Mi cuenta** obtiene los últimos 30 registros mediante `GET /api/v1/pedidos/mios`. El backend toma la identidad del JWT validado, no del correo ni del identificador de cliente que envía el navegador. Los pedidos simulados antiguos sin identidad registrada no se atribuyen por coincidencia de cliente. El dashboard resume el historial disponible y el stock del catálogo. El catálogo inicial incorpora nueve productos; el arranque agrega los faltantes sin duplicarlos ni reiniciar el stock.
+
+### Control de fraude en el simulador
 
 1. El usuario agrega productos al carrito e ingresa un número ficticio. No se reciben tarjetas reales.
 2. `POST /api/v1/pedidos/lote` llega a Pedidos. Una compra con varios artículos se cuenta como un intento, no como uno por producto.
@@ -85,9 +85,11 @@ Los security groups permiten 80/443 hacia el frontend. PostgreSQL, los brokers y
 | --- | --- |
 | Construcción | Angular compiló y pasaron las pruebas Maven enfocadas en pagos, pedidos y recomendaciones. |
 | Regla de pago | Con la misma tarjeta ficticia, dos aprobaciones y un bloqueo en el tercer intento. Se verificó que 429 no publica el pedido y devuelve el vencimiento. |
-| Frontend y API en AWS | El sitio sirvió el bundle actualizado. Ruta pública `200`; productos y checkout sin JWT `401`. Solo el origen de la web recibió la cabecera CORS. |
-| Servicios e infraestructura | Cinco EC2 activas, diez destinos del ALB saludables en la revisión, tres brokers Kafka en línea y dos nodos RabbitMQ. |
+| Frontend y API en AWS | La ruta pública respondió `200`; productos, checkout e historial sin JWT respondieron `401`. Probamos que el Gateway frontend recibe la cabecera CORS y un origen ajeno no. |
+| Historial y catálogo | Las pruebas de repositorio separaron dos cuentas del mismo cliente comercial. Verificamos en PostgreSQL que los seis productos añadidos quedaron cargados. |
+| Servicios e infraestructura | Cinco EC2 activas en la revisión, tres brokers Kafka en línea, tres ZooKeeper saludables y dos nodos RabbitMQ. |
 | Mensajería | Se comprobaron particiones, réplicas e ISR de los dos tópicos, los grupos consumidores y la topología de colas y DLQ. |
+| Webpay | Se comprobó la creación de la transacción de integración y la respuesta del endpoint de retorno. La compra completa debe ensayarse con una cuenta autorizada. |
 
 Para la exposición conviene repetir el login, la compra y el aviso antifraude con la sesión de demo. Los comandos y las pruebas para mostrar están en la [guía de presentación](PRESENTACION_EP6.md). Una prueba unitaria no reemplaza esa ejecución con JWT real.
 
