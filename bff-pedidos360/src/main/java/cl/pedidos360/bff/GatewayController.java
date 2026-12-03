@@ -179,6 +179,7 @@ public class GatewayController {
     }
 
     @GetMapping("/resumen")
+    @PreAuthorize("hasRole('Pedidos.Admin')")
     public ResumenDto resumen(@RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
         List<ProductoDto> productos = productos(authorization);
         List<ClienteDto> clientes = clientes(authorization);

@@ -19,7 +19,7 @@ Backend de una tienda de prueba. En EP6 incorporamos un pago simulado con contro
 
 - `ms-pagos` controla pagos simulados; `ms-analytics` consume eventos y propone complementos.
 - `ms-pedidos` integra Webpay Plus en ambiente de pruebas. El formulario de Transbank recibe la tarjeta de prueba; la app verifica el resultado antes de publicar el pedido en RabbitMQ.
-- `GET /api/v1/pedidos/mios` usa la cuenta del JWT para entregar hasta 30 registros, sin recibir un ID de cliente por parámetro. El listado global `/api/v1/pedidos` requiere `Pedidos.Admin`.
+- `GET /api/v1/pedidos/mios` usa la cuenta del JWT para entregar hasta 30 registros, sin recibir un ID de cliente por parámetro. El listado global `/api/v1/pedidos` y `/api/v1/resumen` requieren `Pedidos.Admin`.
 - El catálogo inicial incluye nueve productos de demostración. El inicio de `ms-productos` agrega los faltantes sin duplicarlos ni reiniciar su stock.
 - `ms-pedidos`, `ms-productos`, `ms-clientes`, `notifications-service` y `ms-auditoria` manejan el flujo de la tienda.
 - `bff-pedidos360` entrega el resumen. `kafka-admin-service` y `rabbit-admin-service` administran la mensajería.
