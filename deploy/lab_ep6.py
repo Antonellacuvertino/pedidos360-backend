@@ -306,18 +306,28 @@ def web_origins(state):
     return ["https://" + state["domain"]] + ([state["frontend_api_url"]] if state.get("frontend_api_url") else [])
 
 
+def api_items(operation, **params):
+    while True:
+        page = operation(**params)
+        yield from page.get("Items", [])
+        token = page.get("NextToken")
+        if not token:
+            return
+        params["NextToken"] = token
+
+
 def frontend_gateway(session, state):
     api = session.client("apigatewayv2")
     if not state.get("frontend_api"):
-        matches = [item for item in api.get_apis()["Items"]
+        matches = [item for item in api_items(api.get_apis)
                    if item["Name"] == "Pedidos360-EP6-Frontend" and item.get("Tags", {}).get("Project") == PROJECT]
         result = matches[0] if matches else api.create_api(
             Name="Pedidos360-EP6-Frontend", ProtocolType="HTTP", Tags={"Project": PROJECT})
         state.update(frontend_api=result["ApiId"], frontend_api_url=result["ApiEndpoint"])
         save(state)
     api_id = state["frontend_api"]
-    integrations = {item["IntegrationUri"]: item["IntegrationId"] for item in api.get_integrations(ApiId=api_id)["Items"]}
-    existing = {item["RouteKey"]: item["RouteId"] for item in api.get_routes(ApiId=api_id)["Items"]}
+    integrations = {item["IntegrationUri"]: item["IntegrationId"] for item in api_items(api.get_integrations, ApiId=api_id)}
+    existing = {item["RouteKey"]: item["RouteId"] for item in api_items(api.get_routes, ApiId=api_id)}
     for route, path in [("GET /", "/"), ("GET /{proxy+}", "/{proxy}")]:
         uri = "https://" + state["domain"] + path
         integration = integrations.get(uri)
@@ -457,7 +467,7 @@ def gateway(session, state):
         routes.append((method, "/api/v1/kafka" + path, "$request.path",
                        "pedidos.read" if method == "GET" else "pedidos.write"))
     integrations = state.setdefault("integrations", {})
-    existing = {route["RouteKey"]: route["RouteId"] for route in api.get_routes(ApiId=api_id)["Items"]}
+    existing = {route["RouteKey"]: route for route in api_items(api.get_routes, ApiId=api_id)}
     for method, path, destination, scope in routes:
         if destination not in integrations:
             result = api.create_integration(ApiId=api_id, IntegrationType="HTTP_PROXY",
@@ -474,7 +484,9 @@ def gateway(session, state):
         if scope:
             params.update(AuthorizerId=state["authorizer"], AuthorizationScopes=[scope])
         if key in existing:
-            api.update_route(RouteId=existing[key], **params)
+            current = existing[key]
+            if any(current.get(field) != value for field, value in params.items() if field != "ApiId"):
+                api.update_route(RouteId=current["RouteId"], **params)
         else:
             api.create_route(**params)
         print("Ruta:", key, flush=True)
