@@ -182,7 +182,9 @@ def configure(session, state):
     common = {
         "AZURE_TENANT_ID": "e5372bf0-c5e3-4286-887c-79069f209c1f",
         "AZURE_API_AUDIENCE": "7d7e6f82-35dc-4fd2-b580-7776c558d963",
-        "CORS_ALLOWED_ORIGINS": "https://" + state["domain"],
+        "CORS_ALLOWED_ORIGINS": ",".join(web_origins(state)),
+        "WEBPAY_RETURN_URL": state["api_url"] + "/api/v1/pedidos/webpay/retorno" if state.get("api_url") else "",
+        "WEBPAY_FRONTEND_URL": state.get("frontend_api_url") or f"https://{state['domain']}",
         "DB_HOST": infra, "DB_PORT": "5432", "DB_NAME": "pedidos360", "DB_USER": "pedidos360",
         "DB_PASSWORD": values["db"], "RABBITMQ_USER": "pedidos360", "RABBITMQ_PASSWORD": values["rabbit"],
         "RABBITMQ_ADDRESSES": f"{infra}:5672,{infra}:5673",
@@ -300,6 +302,47 @@ docker compose ps
     send(session, state, "frontend", "configure-frontend", script)
 
 
+def web_origins(state):
+    return ["https://" + state["domain"]] + ([state["frontend_api_url"]] if state.get("frontend_api_url") else [])
+
+
+def frontend_gateway(session, state):
+    api = session.client("apigatewayv2")
+    if not state.get("frontend_api"):
+        matches = [item for item in api.get_apis()["Items"]
+                   if item["Name"] == "Pedidos360-EP6-Frontend" and item.get("Tags", {}).get("Project") == PROJECT]
+        result = matches[0] if matches else api.create_api(
+            Name="Pedidos360-EP6-Frontend", ProtocolType="HTTP", Tags={"Project": PROJECT})
+        state.update(frontend_api=result["ApiId"], frontend_api_url=result["ApiEndpoint"])
+        save(state)
+    api_id = state["frontend_api"]
+    integrations = {item["IntegrationUri"]: item["IntegrationId"] for item in api.get_integrations(ApiId=api_id)["Items"]}
+    existing = {item["RouteKey"]: item["RouteId"] for item in api.get_routes(ApiId=api_id)["Items"]}
+    for route, path in [("GET /", "/"), ("GET /{proxy+}", "/{proxy}")]:
+        uri = "https://" + state["domain"] + path
+        integration = integrations.get(uri)
+        if not integration:
+            integration = api.create_integration(ApiId=api_id, IntegrationType="HTTP_PROXY",
+                IntegrationMethod="GET", IntegrationUri=uri, PayloadFormatVersion="1.0",
+                ConnectionType="INTERNET")["IntegrationId"]
+        params = dict(ApiId=api_id, RouteKey=route, Target="integrations/" + integration, AuthorizationType="NONE")
+        if route in existing:
+            api.update_route(RouteId=existing[route], **params)
+        else:
+            api.create_route(**params)
+    if not any(item["StageName"] == "$default" for item in api.get_stages(ApiId=api_id)["Items"]):
+        api.create_stage(ApiId=api_id, StageName="$default", AutoDeploy=True)
+    update_backend_cors(api, state)
+    print("Frontend Gateway:", state["frontend_api_url"], flush=True)
+
+
+def update_backend_cors(api, state):
+    if state.get("api"):
+        api.update_api(ApiId=state["api"], CorsConfiguration={
+            "AllowOrigins": web_origins(state), "AllowMethods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+            "AllowHeaders": ["authorization", "content-type"], "MaxAge": 300})
+
+
 def gateway(session, state):
     elb = session.client("elbv2")
     api = session.client("apigatewayv2")
@@ -360,6 +403,7 @@ def gateway(session, state):
         state["api_url"] = result["ApiEndpoint"]
         save(state)
     api_id = state["api"]
+    update_backend_cors(api, state)
     stages = api.get_stages(ApiId=api_id)["Items"]
     if not any(stage["StageName"] == "$default" for stage in stages):
         api.create_stage(ApiId=api_id, StageName="$default", AutoDeploy=True)
@@ -389,6 +433,10 @@ def gateway(session, state):
         ("GET", "/api/v1/pedidos", "/pedidos", "pedidos.read"),
         ("POST", "/api/v1/pedidos", "/pedidos", "pedidos.write"),
         ("POST", "/api/v1/pedidos/lote", "/pedidos/lote", "pedidos.write"),
+        ("POST", "/api/v1/pedidos/webpay", "/pedidos/webpay", "pedidos.write"),
+        ("GET", "/api/v1/pedidos/webpay/estado", "/pedidos/webpay/estado", "pedidos.read"),
+        ("GET", "/api/v1/pedidos/webpay/retorno", "/pedidos/webpay/retorno", None),
+        ("POST", "/api/v1/pedidos/webpay/retorno", "/pedidos/webpay/retorno", None),
         ("GET", "/api/v1/auditoria", "/auditoria", "pedidos.read"),
         ("POST", "/api/v1/notificaciones/prueba", "/api/email/enviar", "pedidos.write"),
         ("GET", "/api/v1/pagos/estado", "/pagos/estado", "pedidos.read"),
@@ -437,7 +485,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--account", required=True)
     parser.add_argument("--region", default="us-east-1")
-    parser.add_argument("action", choices=["provision", "status", "configure", "commands", "gateway", "frontend", "verify", "verify-results"])
+    parser.add_argument("action", choices=["provision", "status", "configure", "commands", "gateway", "frontend", "frontend-gateway", "verify", "verify-results"])
     args = parser.parse_args()
     session = boto3.Session(region_name=args.region)
     account = session.client("sts").get_caller_identity()["Account"]
@@ -457,6 +505,8 @@ def main():
         command_status(session, state)
     elif args.action == "frontend":
         frontend(session, state)
+    elif args.action == "frontend-gateway":
+        frontend_gateway(session, state)
     elif args.action == "verify":
         verify(session, state)
     elif args.action == "verify-results":

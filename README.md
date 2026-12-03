@@ -10,14 +10,15 @@ Backend de una tienda de prueba. En EP6 incorporamos un pago simulado con contro
 
 | Servicio | Dirección |
 | --- | --- |
-| Aplicación | [Pedidos360](https://100-52-32-209.sslip.io) |
-| API Gateway | [Prueba pública](https://l9xrwlo874.execute-api.us-east-1.amazonaws.com/api/v1/public) |
+| Gateway frontend | [Pedidos360](https://tth2b9rzhi.execute-api.us-east-1.amazonaws.com) |
+| Gateway backend | [Prueba pública](https://l9xrwlo874.execute-api.us-east-1.amazonaws.com/api/v1/public) |
 | Kafka UI | [Panel de streaming](https://kafka.100-52-32-209.sslip.io) |
 | RabbitMQ | [Panel de mensajería](https://rabbit.100-52-32-209.sslip.io) |
 
 ## Código y verificación
 
 - `ms-pagos` controla pagos simulados; `ms-analytics` consume eventos y propone complementos.
+- `ms-pedidos` integra Webpay Plus en ambiente de pruebas. El formulario de Transbank recibe la tarjeta de prueba; la app verifica el resultado antes de publicar el pedido en RabbitMQ.
 - `ms-pedidos`, `ms-productos`, `ms-clientes`, `notifications-service` y `ms-auditoria` manejan el flujo de la tienda.
 - `bff-pedidos360` entrega el resumen. `kafka-admin-service` y `rabbit-admin-service` administran la mensajería.
 - [deploy/](deploy/) contiene los Compose y scripts. [postman/](postman/) contiene la colección EP6 y su entorno, sin tokens.

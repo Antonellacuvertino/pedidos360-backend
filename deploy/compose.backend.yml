@@ -44,6 +44,10 @@ services:
     environment:
       <<: *environment
       PAGOS_URL: ${PAGOS_URL:-http://ms-pagos:8087}
+      PRODUCTOS_URL: ${PRODUCTOS_URL:-http://ms-productos:8081}
+      CLIENTES_URL: ${CLIENTES_URL:-http://ms-clientes:8082}
+      WEBPAY_RETURN_URL: ${WEBPAY_RETURN_URL:-}
+      WEBPAY_FRONTEND_URL: ${WEBPAY_FRONTEND_URL:-}
 
   notifications-service:
     <<: *app

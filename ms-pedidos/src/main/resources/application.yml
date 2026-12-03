@@ -37,5 +37,10 @@ management:
 
 pedidos360:
   pagos-url: ${PAGOS_URL:http://localhost:8087}
+  productos-url: ${PRODUCTOS_URL:http://localhost:8081}
+  clientes-url: ${CLIENTES_URL:http://localhost:8082}
+  webpay:
+    return-url: ${WEBPAY_RETURN_URL:}
+    frontend-url: ${WEBPAY_FRONTEND_URL:}
   security:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}

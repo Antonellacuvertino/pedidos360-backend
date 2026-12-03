@@ -2,7 +2,7 @@
 
 ## Antes de compartir pantalla
 
-- Abre [Pedidos360](https://100-52-32-209.sslip.io) e inicia sesión con Microsoft.
+- Abre [Pedidos360 en su Gateway frontend](https://tth2b9rzhi.execute-api.us-east-1.amazonaws.com) e inicia sesión con Microsoft.
 - Abre la consola AWS en **Norte de Virginia (us-east-1)** y prepara **EC2**, **API Gateway → Pedidos360-EP6** y el ALB `p360-ep6-interno`.
 - Deja abiertas [Kafka UI](https://kafka.100-52-32-209.sslip.io) y [RabbitMQ](https://rabbit.100-52-32-209.sslip.io).
 - En VS Code, abre `Pedidos360.code-workspace` desde la carpeta que contiene ambos repositorios. Para explicar el código basta con tener a mano `deploy/compose.kafka.yml`, `ProductViewPublisher.java`, `AnalyticsConsumer.java` y `PaymentVelocity.java`.
@@ -51,12 +51,16 @@ La carpeta **Administración Kafka** solo modifica un tópico de prueba. Con `Pe
 
 | Tiempo | Qué mostrar | Qué decir |
 | --- | --- | --- |
-| 0:00 a 1:15 | EC2, API Gateway, Routes y Authorization | «Angular se sirve desde EC2. Las llamadas de datos pasan por Gateway, VPC Link y balanceador interno. Entra emite el token; Gateway valida scopes y el backend controla los roles». |
+| 0:00 a 1:15 | API Gateway: `Pedidos360-EP6-Frontend` y `Pedidos360-EP6` | «El primer Gateway sirve Angular desde EC2. El segundo protege las rutas `/api/v1`, usa VPC Link y permite en CORS el origen del primer Gateway. Entra emite el JWT». |
 | 1:15 a 2:00 | Postman: público, sin token, con token | «Así se comprueba que el catálogo no está abierto sin autenticación». |
 | 2:00 a 3:30 | Productos, sugerencia, carrito y comprobante | Agrega un notebook. Muestra **Para ti** y paga con la tarjeta terminada en `01`. «No hay cobro real; el comprobante confirma que se recibió la solicitud». |
 | 3:30 a 5:00 | Kafka UI: Brokers, Topics, Messages y Consumer Groups | Muestra tres brokers y `product-views` y `payment-attempts`, cada uno con tres particiones y RF 3. Ubica un mensaje: key, partición, offset y valor. En grupos, el lag indica cuánto queda por consumir. |
 | 5:00 a 6:00 | Carrito: alerta de fraude | Agrega otro producto y escribe la tarjeta terminada en `02`. Pulsa **Pagar pedido** tres veces dentro de diez segundos. Espera `402 → 402 → 429`, muestra la hora de reintento y que no se generó otro pedido. El bloqueo de 60 segundos es por tarjeta. |
 | 6:00 a 7:15 | RabbitMQ: Overview, Queues y Exchanges | Muestra dos nodos, órdenes/stock/notificaciones/auditoría y sus DLQ. «RabbitMQ procesa tareas; Kafka conserva actividad para consultar y volver a procesar». |
-| 7:15 a 8:00 | GitHub y alcance | Abre el README y el [informe EP6](INFORME_EP6.md). «La demo usa el tercer intento, más estricto que el cuarto indicado. No integra Webpay ni servicios optativos». |
+| 7:15 a 8:00 | GitHub y alcance | Abre el README y el [informe EP6](INFORME_EP6.md). «El simulador bloquea en el tercer intento. Webpay es una segunda opción y usa el ambiente oficial de integración, sin cobros reales». |
+
+## Webpay en la demo
+
+Agrega un producto, abre el carrito y elige **Webpay de prueba**. Usa solo una [tarjeta de prueba oficial de Transbank](https://github.com/TransbankDevelopers/transbank-developers-docs/blob/master/documentacion/como_empezar/README.md#tarjetas-de-prueba) en su formulario. Vuelve a la tienda y muestra el comprobante. Para la prueba de bloqueo, vuelve a **Pago simulado**: Pedidos360 no recibe el número de tarjeta de Webpay.
 
 Si te atrasas al presionar **Pagar pedido**, vuelve a empezar después de diez segundos. Si la tarjeta ya se bloqueó, espera la hora de la alerta o usa otra terminación par para ensayar. No pruebes el bloqueo con `01` antes de mostrar la compra aprobada.

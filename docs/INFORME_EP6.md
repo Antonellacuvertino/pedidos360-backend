@@ -27,7 +27,7 @@ Usuario --> Angular/Caddy en EC2 <-- inicio de sesión --> Microsoft Entra
 
 El backend está en Java 21 y Spring Boot; el frontend usa Angular y MSAL. El laboratorio usa cinco instancias en `us-east-1`. Cada servicio Java corre en su propio contenedor, aunque varios comparten EC2. Igual ocurre con los brokers: las réplicas cubren fallos de un broker, pero no la caída de la EC2 que aloja todo Kafka. No presentamos esa topología como alta disponibilidad entre máquinas.
 
-La [web](https://100-52-32-209.sslip.io) se sirve desde EC2. La [API](https://l9xrwlo874.execute-api.us-east-1.amazonaws.com/api/v1/public) recibe las llamadas del frontend. No usamos dos Gateways: el ALB interno distribuye las peticiones a los servicios sin exponer sus puertos a Internet.
+Usamos dos HTTP API en AWS. [Pedidos360-EP6-Frontend](https://tth2b9rzhi.execute-api.us-east-1.amazonaws.com) sirve Angular desde EC2 mediante `GET /` y `GET /{proxy+}`. [Pedidos360-EP6](https://l9xrwlo874.execute-api.us-east-1.amazonaws.com/api/v1/public) recibe las llamadas `/api/v1/...` y las distribuye por VPC Link y ALB interno. El backend permite por CORS el origen del Gateway frontend y la URL HTTPS anterior de EC2, sin comodines. En Entra se registra la nueva URL en la plataforma SPA de **Pedidos360 Frontend**.
 
 | Componente | Responsabilidad |
 | --- | --- |
@@ -75,7 +75,7 @@ El exchange `orders.exchange` es `topic`; `notifications.exchange` y `dlx.exchan
 
 ## 6. Seguridad y acceso
 
-La HTTP API `Pedidos360-EP6` tiene 33 rutas. Solo `GET /api/v1/public` está sin JWT. Las demás usan el emisor de Microsoft Entra, la audiencia de la API y `pedidos.read` o `pedidos.write`. Spring valida el token nuevamente y exige `Pedidos.Admin` para modificar colas, exchanges, bindings y tópicos. CORS permite el origen del frontend; no reemplaza la autorización con JWT.
+En `Pedidos360-EP6`, las rutas de negocio usan el emisor de Microsoft Entra, la audiencia de la API y `pedidos.read` o `pedidos.write`. Las excepciones son `GET /api/v1/public` y `GET`/`POST /api/v1/pedidos/webpay/retorno`: el navegador vuelve desde Transbank sin bearer. En ese retorno se identifica el checkout por su token y se valida en Transbank estado, monto, sesión y orden antes de publicar. Spring vuelve a validar el JWT en las rutas protegidas y exige `Pedidos.Admin` para modificar colas, exchanges, bindings y tópicos. CORS no reemplaza la autorización.
 
 Los security groups permiten 80/443 hacia el frontend. PostgreSQL, los brokers y los puertos Java tienen reglas de origen internas. Kafka UI y RabbitMQ Management se abren por HTTPS y requieren autenticación. EC2 exige IMDSv2 y usa el perfil compartido del laboratorio, que es distinto de los roles de Entra. El stage no tiene access logs configurados.
 
@@ -93,4 +93,4 @@ Para la exposición conviene repetir el login, la compra y el aviso antifraude c
 
 ## 8. Alcance y conclusión
 
-El pago es simulado. No se integraron Webpay, DynamoDB ni WebSockets; las métricas se consultan por HTTP, y el laboratorio no tiene SMTP real activo. Las imágenes son de referencia. El objetivo fue dejar funcionando el recorrido central y separar el registro de órdenes, el pago y el análisis. Así podemos probar el bloqueo en el checkout y luego explicar en Kafka UI qué interacción o intento generó cada evento.
+Hay dos opciones en el carrito. **Pago simulado** demuestra el control de intentos por tarjeta del proyecto. **Webpay de prueba** usa la pasarela oficial de integración, sin cobros reales. La tarjeta se ingresa en Transbank, no en Pedidos360, por lo que el bloqueo local por tarjeta se demuestra con el simulador, no con Webpay. No se integraron DynamoDB ni WebSockets; las métricas se consultan por HTTP.
